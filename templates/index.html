@@ -1,0 +1,319 @@
+
+<!DOCTYPE html>
+<html lang="id">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>SIPERPUS - Perpustakaan</title>
+    <style>
+        * {
+            box-sizing: border-box;
+        }
+
+        body {
+            font-family: Arial, sans-serif;
+            background: #f1f5f9;
+            margin: 0;
+        }
+
+        header {
+            background: #1e3a8a;
+            color: white;
+            padding: 25px;
+            text-align: center;
+        }
+
+        .container {
+            max-width: 1000px;
+            margin: 25px auto;
+            padding: 15px;
+        }
+
+        .card {
+            background: white;
+            padding: 20px;
+            margin-bottom: 20px;
+            border-radius: 10px;
+            box-shadow: 0 3px 10px #00000015;
+        }
+
+        .statistik {
+            display: flex;
+            gap: 20px;
+        }
+
+        .statistik .card {
+            flex: 1;
+            color: #1e3a8a;
+        }
+
+        input {
+            width: 100%;
+            padding: 12px;
+            margin-bottom: 12px;
+            border: 1px solid #ccc;
+            border-radius: 5px;
+        }
+
+        button {
+            padding: 10px 15px;
+            border: none;
+            border-radius: 5px;
+            background: #2563eb;
+            color: white;
+            cursor: pointer;
+        }
+
+        .edit {
+            background: #d97706;
+        }
+
+        .hapus {
+            background: #dc2626;
+        }
+
+        table {
+            width: 100%;
+            border-collapse: collapse;
+        }
+
+        th, td {
+            padding: 12px;
+            border-bottom: 1px solid #ddd;
+            text-align: left;
+        }
+
+        th {
+            background: #1e3a8a;
+            color: white;
+        }
+
+        #pesan {
+            margin-top: 15px;
+            font-weight: bold;
+        }
+
+        footer {
+            text-align: center;
+            color: #64748b;
+            padding: 20px;
+        }
+    </style>
+</head>
+
+<body>
+
+<header>
+    <h1>SIPERPUS</h1>
+    <p>Sistem Informasi Perpustakaan</p>
+</header>
+
+<div class="container">
+
+    <div class="statistik">
+        <div class="card">
+            <p>Jumlah Judul Buku</p>
+            <h1 id="totalBuku">0</h1>
+        </div>
+
+        <div class="card">
+            <p>Total Stok Buku</p>
+            <h1 id="totalStok">0</h1>
+        </div>
+    </div>
+
+    <div class="card">
+        <h2 id="judulForm">Tambah Buku</h2>
+
+        <input type="hidden" id="idBuku">
+
+        <input type="text" id="judul"
+               placeholder="Masukkan judul buku">
+
+        <input type="text" id="penulis"
+               placeholder="Masukkan nama penulis">
+
+        <input type="number" id="stok"
+               placeholder="Masukkan jumlah stok">
+
+        <button onclick="simpanBuku()">Simpan Buku</button>
+        <button onclick="resetForm()">Batal</button>
+
+        <div id="pesan"></div>
+    </div>
+
+    <div class="card">
+        <h2>Daftar Buku Perpustakaan</h2>
+
+        <table>
+            <thead>
+                <tr>
+                    <th>No</th>
+                    <th>Judul Buku</th>
+                    <th>Penulis</th>
+                    <th>Stok</th>
+                    <th>Aksi</th>
+                </tr>
+            </thead>
+
+            <tbody id="tabelBuku"></tbody>
+        </table>
+    </div>
+
+</div>
+
+<footer>
+<footer>
+    SIPERPUS | Sistem Informasi Perpustakaan
+</footer>
+
+<script>
+    let daftarBuku = [];
+
+    function tampilPesan(teks, error = false) {
+        const pesan = document.getElementById("pesan");
+        pesan.textContent = teks;
+        pesan.style.color = error ? "red" : "green";
+    }
+
+    async function tampilBuku() {
+        try {
+            const response = await fetch("/api/buku");
+
+            if (!response.ok) {
+                throw new Error("Gagal mengambil data");
+            }
+
+            daftarBuku = await response.json();
+
+            const tabel = document.getElementById("tabelBuku");
+            tabel.replaceChildren();
+
+            let totalStok = 0;
+
+            daftarBuku.forEach((buku, index) => {
+                totalStok += buku.stok;
+
+                const row = tabel.insertRow();
+
+                [index + 1, buku.judul, buku.penulis, buku.stok]
+                    .forEach(nilai => {
+                        row.insertCell().textContent = nilai;
+                    });
+
+                const aksi = row.insertCell();
+
+                const edit = document.createElement("button");
+                edit.textContent = "Edit";
+                edit.className = "edit";
+                edit.onclick = () => editBuku(buku.id);
+
+                const hapus = document.createElement("button");
+                hapus.textContent = "Hapus";
+                hapus.className = "hapus";
+                hapus.onclick = () => hapusBuku(buku.id);
+
+                aksi.append(edit, " ", hapus);
+            });
+
+            document.getElementById("totalBuku").textContent =
+                daftarBuku.length;
+
+            document.getElementById("totalStok").textContent =
+                totalStok;
+
+        } catch (error) {
+            tampilPesan(error.message, true);
+        }
+    }
+
+    async function simpanBuku() {
+        const id = document.getElementById("idBuku").value;
+        const stok = document.getElementById("stok").value;
+
+        const data = {
+            judul: document.getElementById("judul").value,
+            penulis: document.getElementById("penulis").value,
+            stok: stok === "" ? null : Number(stok)
+        };
+
+        const url = id ? `/api/buku/${id}` : "/api/buku";
+        const method = id ? "PUT" : "POST";
+
+        try {
+            const response = await fetch(url, {
+                method: method,
+                headers: {
+                    "Content-Type": "application/json"
+                },
+                body: JSON.stringify(data)
+            });
+
+            const hasil = await response.json();
+
+            if (!response.ok) {
+                throw new Error(hasil.error || "Gagal menyimpan");
+            }
+
+            resetForm();
+            tampilPesan(hasil.message);
+            await tampilBuku();
+
+        } catch (error) {
+            tampilPesan(error.message, true);
+        }
+    }
+
+    function editBuku(id) {
+        const buku = daftarBuku.find(b => b.id === id);
+
+        document.getElementById("idBuku").value = buku.id;
+        document.getElementById("judul").value = buku.judul;
+        document.getElementById("penulis").value = buku.penulis;
+        document.getElementById("stok").value = buku.stok;
+
+        document.getElementById("judulForm").textContent =
+            "Edit Buku";
+
+        window.scrollTo(0, 0);
+    }
+
+    async function hapusBuku(id) {
+        if (!confirm("Yakin ingin menghapus buku ini?")) {
+            return;
+        }
+
+        try {
+            const response = await fetch(`/api/buku/${id}`, {
+                method: "DELETE"
+            });
+
+            const hasil = await response.json();
+
+            if (!response.ok) {
+                throw new Error(hasil.error || "Gagal menghapus");
+            }
+
+            tampilPesan(hasil.message);
+            await tampilBuku();
+
+        } catch (error) {
+            tampilPesan(error.message, true);
+        }
+    }
+
+    function resetForm() {
+        document.getElementById("idBuku").value = "";
+        document.getElementById("judul").value = "";
+        document.getElementById("penulis").value = "";
+        document.getElementById("stok").value = "";
+
+        document.getElementById("judulForm").textContent =
+            "Tambah Buku";
+    }
+
+    tampilBuku();
+</script>
+
+</body>
+</html>
